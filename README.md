@@ -40,9 +40,24 @@ In HACS, add `https://github.com/yannick80/ha-mitsubishi-climate-card` as a cust
 type: custom:mitsubishi-climate-card
 entity: climate.living_room
 name: Living room      # optional, small text above the display
+heating: climate.living_room_radiator  # optional, top left corner
+co2: sensor.living_room_co2            # optional, top right corner
 ```
 
 The card finds the unit's other entities (outdoor temperature, fault, energy, compressor, 3D auto) by itself, also when you have renamed them. What is missing or disabled is left out.
+
+### Room climate in the corners
+
+`heating` shows the actual and target temperature of the room's own heating (any `climate` entity), `co2` the value of a CO₂ sensor. Both are display only; a tap opens Home Assistant's dialog for that entity.
+
+| CO₂ | Corner |
+|---|---|
+| below 1000 ppm | green number |
+| from 1000 ppm | orange number |
+| from 1400 ppm | filled orange, *Air room* |
+| from 2000 ppm | filled red, *Air room* |
+
+The big temperature stays the air conditioner's own reading, so it can differ from the thermostat's.
 
 The card scales with its width and keeps the proportions of the display.
 

@@ -2,6 +2,7 @@
 <!-- The real card from dist/ with mocked ha-card / ha-icon and a simulated air
      conditioner. Not Home Assistant itself; needs the network for the icons.
      ?lang=de|en  &show=heat,cool,off,fault,menu  &width=480  &plain (no page text)
+     &room  with the corners for heating and CO2 (?co2=764)
      Without `show`: one card to play with. README images: sh docs/render-previews.sh -->
 <html>
 <head>
@@ -58,11 +59,11 @@
   });
   const CASES = {
     heat: () => base(),
-    cool: () => { const u = base(); Object.assign(u, { state: "cool", outdoor: "31" }); Object.assign(u.attributes, { current_temperature: 27.2, temperature: 24, fan_mode: "auto", hvac_action: "cooling", swing_mode: "3d_auto", swing_horizontal_mode: "3d_auto" }); return u; },
-    preheat: () => { const u = base(); u.attributes.hvac_action = "preheating"; return u; },
+    cool: () => { const u = base(); Object.assign(u, { co2: 1450, state: "cool", outdoor: "31" }); Object.assign(u.attributes, { current_temperature: 27.2, temperature: 24, fan_mode: "auto", hvac_action: "cooling", swing_mode: "3d_auto", swing_horizontal_mode: "3d_auto" }); return u; },
+    preheat: () => { const u = base(); u.attributes.hvac_action = "preheating"; u.co2 = 1120; return u; },
     off: () => { const u = base(); u.state = "off"; u.compressor = "off"; Object.assign(u.attributes, { hvac_action: "off", current_temperature: 25.2, temperature: 23, fan_mode: "auto" }); return u; },
-    fault: () => { const u = base(); u.fault = "E9"; u.compressor = "off"; u.attributes.hvac_action = "idle"; return u; },
-    offline: () => { const u = base(); u.state = "unavailable"; return u; },
+    fault: () => { const u = base(); u.fault = "E9"; u.co2 = 2150; u.compressor = "off"; u.attributes.hvac_action = "idle"; return u; },
+    offline: () => { const u = base(); u.state = "unavailable"; u.co2 = "unavailable"; return u; },
     menu: () => base(),
   };
   const log = (s) => { if (!q.has("show")) document.getElementById("log").textContent += s + "\n"; };
@@ -80,6 +81,7 @@
         locale: { language: lang }, language: lang, config: { unit_system: { temperature: "°C" } }, entities,
         states: {
           [ID]: s(u.state, { ...u.attributes }), "sensor.o": s(u.outdoor), "sensor.f": s(u.fault), "sensor.e": s(u.energy),
+          "climate.r": s("auto", { current_temperature: 23, temperature: 23 }), "sensor.co2": s(q.get("co2") || u.co2 || 764),
           "binary_sensor.c": s(u.compressor), "switch.d": s(u.attributes.swing_mode === "3d_auto" ? "on" : "off"),
         },
         callService: (domain, service, data) => {
@@ -101,7 +103,8 @@
         },
       };
     };
-    card.setConfig({ entity: ID });
+    card.addEventListener("hass-more-info", (e) => log(`more-info ${e.detail.entityId}`));
+    card.setConfig(q.has("room") ? { entity: ID, heating: "climate.r", co2: "sensor.co2" } : { entity: ID });
     push();
     if (name === "menu") card.shadowRoot.querySelector(".k-menu").click();
     return card;

@@ -306,3 +306,60 @@ test("both languages have the same texts; fonts are embedded; ES2019 only", () =
   const code = SOURCE.replace(/data: "[^"]*"/g, "");
   assert.doesNotMatch(code, /\?\.[a-z([]|\?\?|\|\|=|&&=|replaceAll|replaceChildren|[^-]gap:|inset:/);
 });
+
+// ------------------------------------------------------------ corners
+
+const ROOM = { entity: ID, heating: "climate.radiator", co2: "sensor.co2" };
+const roomHass = (co2, heat = {}, opt = {}) => makeHass({}, { ...opt, others: {
+  "climate.radiator": { state: "auto", attributes: { current_temperature: 23, temperature: 22.5 }, ...heat }, "sensor.co2": { state: String(co2) } } });
+
+test("corners: only when configured", () => {
+  const { q } = mount(makeHass());
+  assert.equal(q("c-heat"), null);
+  assert.equal(q("c-co2"), null);
+});
+
+test("corners: heating shows actual and target, off and unavailable", () => {
+  const { model } = load().module.exports;
+  const heat = (h, opt) => ({ ...model(roomHass(700, h, opt), ROOM).heating });
+  assert.deepEqual(heat({}), { value: "23,0°", sub: "Soll 22,5°" });
+  assert.deepEqual(heat({}, { lang: "en" }), { value: "23.0°", sub: "Set 22.5°" });
+  assert.equal(heat({ state: "off" }).sub, "Aus");
+  assert.deepEqual(heat({ state: "unavailable", attributes: {} }), { value: "–", sub: "Getrennt" });
+  assert.equal(model(makeHass(), ROOM).heating.value, "–", "missing entity");
+});
+
+test("corners: CO2 levels at their limits, a dead sensor is never green", () => {
+  const { model } = load().module.exports;
+  const co2 = (v) => { const c = model(roomHass(v), ROOM).co2; return [c.value, c.sub, c.level].join(" "); };
+  assert.equal(co2("999.4"), "999 ppm good");
+  assert.equal(co2(1000), "1000 ppm raised");
+  assert.equal(co2(1399), "1399 ppm raised");
+  assert.equal(co2(1400), "1400 Lüften air");
+  assert.equal(co2(2000), "2000 Lüften bad");
+  assert.equal(co2("unavailable"), "– Getrennt gone");
+});
+
+test("corners: painted in place, taps open the right dialog, nothing is sent", () => {
+  const ctx = load();
+  const card = new (ctx.customElements.get("mitsubishi-climate-card"))();
+  card.setConfig(ROOM);
+  const hass = roomHass(764);
+  card.hass = hass;
+  const q = (c) => card.shadowRoot.find(c);
+  const corner = q("c-co2");
+  assert.equal(corner.textContent, "CO2764ppm");
+  corner.click();
+  q("c-heat").click();
+  q("room").click();
+  assert.deepEqual(card.dispatched.map((e) => e.detail.entityId), ["sensor.co2", "climate.radiator", ID]);
+  card.hass = roomHass(1450);
+  assert.equal(q("c-co2"), corner);
+  assert.match(corner.className, /\bair\b/);
+  assert.equal(hass.sent.length, 0);
+  card.setConfig({ entity: ID });
+  assert.equal(q("c-co2"), null);
+  assert.throws(() => card.setConfig({ entity: ID, heating: "sensor.x" }));
+  assert.throws(() => card.setConfig({ entity: ID, co2: "climate.x" }));
+  assert.equal(ctx.errors.length, 0);
+});
