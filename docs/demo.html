@@ -1,0 +1,112 @@
+<!doctype html>
+<!-- The real card from dist/ with mocked ha-card / ha-icon and a simulated air
+     conditioner. Not Home Assistant itself; needs the network for the icons.
+     ?lang=de|en  &show=heat,cool,off,fault,menu  &width=480  &plain (no page text)
+     Without `show`: one card to play with. README images: sh docs/render-previews.sh -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 0; padding: 16px; background: #d9dde1; font-family: Roboto, -apple-system, "Segoe UI", sans-serif; }
+  #cards { display: flex; flex-wrap: wrap; }
+  #cards > div { margin: 0 16px 16px 0; }
+  #log { font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="cards"></div>
+<div id="log"></div>
+<script type="module">
+  import * as mdi from "https://cdn.jsdelivr.net/npm/@mdi/js@7.4.47/mdi.js";
+  const toKey = (n) => "mdi" + n.replace("mdi:", "").split("-").map((p) => p[0].toUpperCase() + p.slice(1)).join("");
+  customElements.define("ha-card", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        `<style>:host{display:block;background:#fff;border:1px solid #e0e0e0;border-radius:12px}</style><slot></slot>`;
+    }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes() { return ["icon"]; }
+    attributeChangedCallback() {
+      const s = "var(--mdc-icon-size, 24px)";
+      this.innerHTML = `<svg viewBox="0 0 24 24" style="width:${s};height:${s};display:block;fill:currentColor"><path d="${mdi[toKey(this.getAttribute("icon"))] || ""}"/></svg>`;
+    }
+  });
+  await import("../dist/mitsubishi-climate-card.js");
+
+  const q = new URLSearchParams(location.search);
+  const lang = q.get("lang") === "en" ? "en" : "de";
+  const width = Number(q.get("width") || 480);
+  const ID = "climate.living_room";
+  const ent = (id, key) => [id, { entity_id: id, device_id: "ac", platform: "mitsubishi_wf_rac", translation_key: key }];
+  const entities = Object.fromEntries([
+    ent(ID, "mitsubishi_wf_rac"), ent("sensor.o", "outdoor"), ent("sensor.f", "error"), ent("sensor.e", "energy_usage"),
+    ent("binary_sensor.c", "compressor"), ent("switch.d", "3d_auto"),
+  ]);
+  const base = () => ({
+    last: "heat", ud: "highest", lr: "center_center", outdoor: "3.5", fault: "00", energy: "1.25", compressor: "on",
+    state: "heat",
+    attributes: {
+      hvac_modes: ["off", "auto", "cool", "dry", "heat", "fan_only"], min_temp: 10, max_temp: 31, target_temp_step: 0.5,
+      fan_modes: ["auto", "quiet", "low", "medium", "high"],
+      swing_modes: ["up_down_auto", "highest", "middle", "normal", "lowest", "3d_auto"],
+      swing_horizontal_modes: ["left_right_auto", "left_left", "left_center", "center_center", "center_right", "right_right", "left_right", "right_left", "3d_auto"],
+      current_temperature: 20, temperature: 21.5, fan_mode: "low", swing_mode: "highest", swing_horizontal_mode: "center_center", hvac_action: "heating",
+    },
+  });
+  const CASES = {
+    heat: () => base(),
+    cool: () => { const u = base(); Object.assign(u, { state: "cool", outdoor: "31" }); Object.assign(u.attributes, { current_temperature: 27.2, temperature: 24, fan_mode: "auto", hvac_action: "cooling", swing_mode: "3d_auto", swing_horizontal_mode: "3d_auto" }); return u; },
+    preheat: () => { const u = base(); u.attributes.hvac_action = "preheating"; return u; },
+    off: () => { const u = base(); u.state = "off"; u.compressor = "off"; Object.assign(u.attributes, { hvac_action: "off", current_temperature: 25.2, temperature: 23, fan_mode: "auto" }); return u; },
+    fault: () => { const u = base(); u.fault = "E9"; u.compressor = "off"; u.attributes.hvac_action = "idle"; return u; },
+    offline: () => { const u = base(); u.state = "unavailable"; return u; },
+    menu: () => base(),
+  };
+  const log = (s) => { if (!q.has("show")) document.getElementById("log").textContent += s + "\n"; };
+
+  function mount(name) {
+    const u = CASES[name]();
+    const box = document.createElement("div");
+    box.style.width = `${width}px`;
+    const card = document.createElement("mitsubishi-climate-card");
+    box.appendChild(card);
+    document.getElementById("cards").appendChild(box);
+    const push = () => {
+      const s = (state, attributes = {}) => ({ state: String(state), attributes });
+      card.hass = {
+        locale: { language: lang }, language: lang, config: { unit_system: { temperature: "°C" } }, entities,
+        states: {
+          [ID]: s(u.state, { ...u.attributes }), "sensor.o": s(u.outdoor), "sensor.f": s(u.fault), "sensor.e": s(u.energy),
+          "binary_sensor.c": s(u.compressor), "switch.d": s(u.attributes.swing_mode === "3d_auto" ? "on" : "off"),
+        },
+        callService: (domain, service, data) => {
+          log(`${domain}.${service} ${JSON.stringify(data)}`);
+          return new Promise((done) => setTimeout(() => {
+            const a = u.attributes;
+            const start = (mode) => { u.state = u.last = mode; a.hvac_action = "idle"; u.compressor = "off"; setTimeout(() => { u.compressor = "on"; a.hvac_action = mode === "heat" ? "heating" : "cooling"; push(); }, 4000); };
+            if (service === "turn_off" && domain === "climate") { u.state = "off"; a.hvac_action = "off"; u.compressor = "off"; }
+            if (service === "turn_on" && domain === "climate") start(u.last);
+            if (service === "set_hvac_mode") start(data.hvac_mode);
+            if (service === "set_temperature") a.temperature = data.temperature;
+            if (service === "set_fan_mode") a.fan_mode = data.fan_mode;
+            if (service === "set_swing_mode") { a.swing_mode = u.ud = data.swing_mode; a.swing_horizontal_mode = u.lr; }
+            if (service === "set_swing_horizontal_mode") { a.swing_horizontal_mode = u.lr = data.swing_horizontal_mode; a.swing_mode = u.ud; }
+            if (domain === "switch") { const on = service === "turn_on"; a.swing_mode = on ? "3d_auto" : u.ud; a.swing_horizontal_mode = on ? "3d_auto" : u.lr; }
+            push();
+            done();
+          }, 1200));
+        },
+      };
+    };
+    card.setConfig({ entity: ID });
+    push();
+    if (name === "menu") card.shadowRoot.querySelector(".k-menu").click();
+    return card;
+  }
+  window.cards = (q.get("show") || "heat").split(",").map(mount);
+</script>
+</body>
+</html>
