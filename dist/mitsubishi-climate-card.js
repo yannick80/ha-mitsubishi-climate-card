@@ -34,6 +34,9 @@ const MODES = [
 ];
 const FANS = ["auto", "quiet", "low", "medium", "high"]; // index = step, 0 = auto
 const AUTO_3D = "3d_auto";
+// CO2 in ppm: 1000 and 2000 are the guide values of the German Environment
+// Agency. The corner is filled from 1400 on, so the warning stays rare.
+const CO2 = { raised: 1000, air: 1400, bad: 2000 };
 
 const STRINGS = {
   de: {
@@ -54,8 +57,9 @@ const STRINGS = {
     running: "läuft", stopped: "steht", defrost: "taut ab", energy: "Energie {v}",
     fault: "Störung {v}", no_fault: "Keine Störung",
     not_applied: "Nicht übernommen", max: "Höchstens {v}", min: "Mindestens {v}",
+    heating: "Heizung", target: "Soll {v}", air: "Lüften",
     no_entity: "Bitte eine Klimaanlage auswählen (climate).", missing: "Entität {e} nicht gefunden",
-    editor: { entity: "Klimaanlage", name: "Name über der Anzeige (leer = keiner)" },
+    editor: { entity: "Klimaanlage", name: "Name über der Anzeige (leer = keiner)", heating: "Heizung des Raums (Ecke links oben)", co2: "CO₂-Sensor (Ecke rechts oben)" },
   },
   en: {
     auto: "Auto", cool: "Cool", heat: "Heat", fan_only: "Fan", dry: "Dry",
@@ -75,8 +79,9 @@ const STRINGS = {
     running: "running", stopped: "off", defrost: "defrosting", energy: "Energy {v}",
     fault: "Fault {v}", no_fault: "No fault",
     not_applied: "Not applied", max: "At most {v}", min: "At least {v}",
+    heating: "Heating", target: "Set {v}", air: "Air room",
     no_entity: "Please pick an air conditioner (climate).", missing: "Entity {e} not found",
-    editor: { entity: "Air conditioner", name: "Name above the display (empty = none)" },
+    editor: { entity: "Air conditioner", name: "Name above the display (empty = none)", heating: "Room heating (top left corner)", co2: "CO₂ sensor (top right corner)" },
   },
 };
 
@@ -202,6 +207,30 @@ function calls(entityId, want, sib) {
   return out;
 }
 
+// The two optional corners: the room's own heating and its CO2
+function heatingCorner(hass, id) {
+  if (!id) return null;
+  const t = strings(hass);
+  const st = hass.states[id];
+  const ok = !!st && st.state !== "unavailable" && st.state !== "unknown";
+  const a = (ok && st.attributes) || {};
+  const deg = (v) => (isNaN(v) ? "–" : num(v, 1, hass) + "°");
+  return {
+    value: deg(number(a.current_temperature)),
+    sub: !ok ? t.offline : st.state === "off" ? t.off : fmt(t.target, deg(number(a.temperature))),
+  };
+}
+function co2Corner(hass, id) {
+  if (!id) return null;
+  const t = strings(hass);
+  const st = hass.states[id];
+  const v = number(st && st.state);
+  if (isNaN(v)) return { value: "–", sub: t.offline, level: "gone" };
+  const ppm = Math.round(v);
+  const level = ppm >= CO2.bad ? "bad" : ppm >= CO2.air ? "air" : ppm >= CO2.raised ? "raised" : "good";
+  return { value: String(ppm), sub: level === "bad" || level === "air" ? t.air : "ppm", level };
+}
+
 // Everything the card shows
 function model(hass, config, want) {
   const t = strings(hass);
@@ -258,6 +287,8 @@ function model(hass, config, want) {
     ok,
     on,
     name: config.name || "",
+    heating: heatingCorner(hass, config.heating),
+    co2: co2Corner(hass, config.co2),
     icon: ok && on && mode ? mode.icon : "mdi:air-conditioner",
     label: label.toUpperCase(),
     modeColor: !ok ? COLOR.dim : changing ? COLOR.wanted : on && mode ? mode.color : COLOR.muted,
@@ -353,6 +384,18 @@ const STYLE = `
   .dec { left: calc(292 * var(--u)); top: calc(70 * var(--u)); font-size: calc(64 * var(--u)); }
   .unit { left: calc(300 * var(--u)); top: calc(20 * var(--u)); font-size: calc(36 * var(--u)); }
   .set { top: calc(236 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1.2; font-family: "MCC Inter", Inter, Roboto, sans-serif; }
+  .corner { position: absolute; top: calc(8 * var(--u)); width: calc(118 * var(--u)); height: calc(90 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(12 * var(--u)); color: #8a8a8f; font-size: calc(16 * var(--u)); line-height: 1.3; white-space: nowrap; }
+  .corner:active { background: #2a2a2e; }
+  .corner div { pointer-events: none; }
+  .corner sub { font-size: 0.7em; line-height: 0; }
+  .corner .cv { font-family: "MCC Inter", Inter, Roboto, sans-serif; font-size: calc(30 * var(--u)); line-height: 1.2; color: #f2f2f2; }
+  .c-heat { left: calc(8 * var(--u)); text-align: left; }
+  .c-co2 { right: calc(8 * var(--u)); text-align: right; }
+  .c-co2.good .cv { color: #66bb6a; }
+  .c-co2.raised .cv { color: #ffb300; }
+  .c-co2.gone .cv { color: #8a8a8f; }
+  .c-co2.air, .c-co2.air .cv { background: #ffb300; color: #2b1d00; }
+  .c-co2.bad, .c-co2.bad .cv { background: #c62828; color: #fff; }
   .fan { position: absolute; top: calc(284 * var(--u)); left: calc(152 * var(--u)); height: calc(40 * var(--u)); display: flex; align-items: flex-end; color: var(--c); }
   .fan ha-icon { --mdc-icon-size: calc(24 * var(--u)); margin-right: calc(16 * var(--u)); margin-bottom: calc(4 * var(--u)); }
   .bar { box-sizing: border-box; width: calc(22 * var(--u)); margin-right: calc(6 * var(--u)); border: calc(2 * var(--u)) solid var(--c); border-radius: calc(4 * var(--u)); }
@@ -467,6 +510,8 @@ class MitsubishiClimateCard extends HTMLElement {
     if (typeof config !== "object") throw new Error("Invalid configuration");
     if (config.entity && String(config.entity).indexOf("climate.") !== 0) throw new Error("'entity' must be a climate entity");
     if (this._config && this._config.entity !== config.entity) this._forget();
+    if (config.heating && String(config.heating).indexOf("climate.") !== 0) throw new Error("'heating' must be a climate entity");
+    if (config.co2 && String(config.co2).indexOf("sensor.") !== 0) throw new Error("'co2' must be a sensor");
     this._config = { ...config };
     this._signature = "";
     if (this._hass) this._safeUpdate();
@@ -640,7 +685,7 @@ class MitsubishiClimateCard extends HTMLElement {
       return;
     }
     // Built once and then only changed, so a finger on a key never loses it.
-    const layout = JSON.stringify([langOf(this._hass), data.menu.modes.map((m) => m.id)]);
+    const layout = JSON.stringify([langOf(this._hass), data.menu.modes.map((m) => m.id), !!data.heating, !!data.co2]);
     if (!this._dom || this._layout !== layout) this._build(data);
     this._layout = layout;
     this._paint(data);
@@ -702,6 +747,18 @@ class MitsubishiClimateCard extends HTMLElement {
     d.power = key(196, "k-power", "mdi:power", t.key_power, "", () => this._power());
     key(288, "k-up", "mdi:chevron-up", t.key_up, "", () => this._stepTemp(1));
     key(384, "k-menu", "mdi:menu", t.key_menu, t.key_menu, () => this._menu(true));
+
+    const corner = (cls, title, key) => {
+      const b = s.appendChild(button(`corner ${cls}`, "", () => this._moreInfo(this._config[key])));
+      const head = b.appendChild(el("div", "", title));
+      return { b, head, title, v: b.appendChild(el("div", "cv")), sub: b.appendChild(el("div", "cs")) };
+    };
+    if (data.heating) d.heating = corner("c-heat", t.heating, "heating");
+    if (data.co2) {
+      d.co2 = corner("c-co2", "CO", "co2");
+      d.co2.head.appendChild(el("sub", "", "2")); // the embedded font has no subscript 2
+      d.co2.title = "CO2";
+    }
 
     // ---- menu
     d.page = s.appendChild(el("div", "page"));
@@ -778,6 +835,15 @@ class MitsubishiClimateCard extends HTMLElement {
     setText(d.note, data.note);
     color(d.power, data.on ? COLOR.text : COLOR.muted);
 
+    [[d.heating, data.heating], [d.co2, data.co2]].forEach((x) => {
+      const c = x[0];
+      if (!c) return;
+      setText(c.v, x[1].value);
+      setText(c.sub, x[1].sub);
+      c.b.setAttribute("aria-label", `${c.title} ${x[1].value} ${x[1].sub}`);
+    });
+    if (d.co2) d.co2.b.className = `corner c-co2 ${data.co2.level}`;
+
     hide(d.page, !data.open);
     d.page.className = data.ok ? "page" : "page off";
     setText(d.menuPower, m.power);
@@ -808,9 +874,9 @@ class MitsubishiClimateCard extends HTMLElement {
     if (open && this._dom) this._dom.scroll.scrollTop = 0;
   }
 
-  _moreInfo() {
+  _moreInfo(entityId) {
     this.dispatchEvent(
-      new CustomEvent("hass-more-info", { detail: { entityId: this._config.entity }, bubbles: true, composed: true })
+      new CustomEvent("hass-more-info", { detail: { entityId: entityId || this._config.entity }, bubbles: true, composed: true })
     );
   }
 }
@@ -863,6 +929,8 @@ class MitsubishiClimateCardEditor extends HTMLElement {
     this._form.schema = [
       { name: "entity", selector: { entity: { filter: [{ domain: "climate", integration: PLATFORM }] } } },
       { name: "name", selector: { text: {} } },
+      { name: "heating", selector: { entity: { filter: [{ domain: "climate" }] } } },
+      { name: "co2", selector: { entity: { filter: [{ domain: "sensor", device_class: "carbon_dioxide" }] } } },
     ];
     this._form.data = this._config;
   }
