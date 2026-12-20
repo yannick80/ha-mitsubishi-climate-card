@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
 - New option `background: theme`: the card takes the card background and text colours of the Home Assistant theme, in light and dark mode. Without it the card stays black.
 
 ## [0.2.0] - 2026-12-19
