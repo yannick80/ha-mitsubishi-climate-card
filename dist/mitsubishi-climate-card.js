@@ -10,7 +10,7 @@
 (function () {
 "use strict";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const CARD = "mitsubishi-climate-card";
 const PLATFORM = "mitsubishi_wf_rac";
 
