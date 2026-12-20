@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- New option `background: theme`: the card takes the card background and text colours of the Home Assistant theme, in light and dark mode. Without it the card stays black.
+
 ## [0.2.0] - 2026-12-19
 
 - New options `heating` and `co2`: the free top corners show the room's heating (actual and target temperature) and the CO₂ value, with a filled "air the room" warning from 1400 ppm. Without them the card looks as before.

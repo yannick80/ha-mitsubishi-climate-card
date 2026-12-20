@@ -2,6 +2,7 @@
 <!-- The real card from dist/ with mocked ha-card / ha-icon and a simulated air
      conditioner. Not Home Assistant itself; needs the network for the icons.
      ?lang=de|en  &show=heat,cool,off,fault,menu  &width=480  &plain (no page text)
+     &theme=dark|light  the card with the theme's background on a Christmas-like picture
      &room  with the corners for heating and CO2 (?co2=764)
      Without `show`: one card to play with. README images: sh docs/render-previews.sh -->
 <html>
@@ -25,7 +26,7 @@
     constructor() {
       super();
       this.attachShadow({ mode: "open" }).innerHTML =
-        `<style>:host{display:block;background:#fff;border:1px solid #e0e0e0;border-radius:12px}</style><slot></slot>`;
+        `<style>:host{display:block;background:var(--ha-card-background,#fff);border:1px solid var(--ha-card-border-color,#e0e0e0);border-radius:12px}</style><slot></slot>`;
     }
   });
   customElements.define("ha-icon", class extends HTMLElement {
@@ -40,6 +41,15 @@
   const q = new URLSearchParams(location.search);
   const lang = q.get("lang") === "en" ? "en" : "de";
   const width = Number(q.get("width") || 480);
+  const theme = q.get("theme");
+  if (theme) {
+    const light = theme === "light";
+    const vars = light
+      ? { "ha-card-background": "rgba(255, 255, 255, 0.82)", "primary-text-color": "#0b1f2e", "secondary-text-color": "#727272", "disabled-text-color": "#bdbdbd", "ha-card-border-color": "rgba(0, 0, 0, 0.12)" }
+      : { "ha-card-background": "rgba(8, 24, 20, 0.72)", "primary-text-color": "#e1e1e1", "secondary-text-color": "#9b9b9b", "disabled-text-color": "#6f6f6f", "ha-card-border-color": "rgba(225, 225, 225, 0.12)" };
+    Object.keys(vars).forEach((k) => document.documentElement.style.setProperty(`--${k}`, vars[k]));
+    document.body.style.background = "repeating-linear-gradient(45deg, #14532d 0 60px, #1d6b3c 60px 120px, #8b1e2d 120px 150px)";
+  }
   const ID = "climate.living_room";
   const ent = (id, key) => [id, { entity_id: id, device_id: "ac", platform: "mitsubishi_wf_rac", translation_key: key }];
   const entities = Object.fromEntries([
@@ -78,7 +88,7 @@
     const push = () => {
       const s = (state, attributes = {}) => ({ state: String(state), attributes });
       card.hass = {
-        locale: { language: lang }, language: lang, config: { unit_system: { temperature: "°C" } }, entities,
+        locale: { language: lang }, language: lang, themes: { darkMode: theme !== "light" }, config: { unit_system: { temperature: "°C" } }, entities,
         states: {
           [ID]: s(u.state, { ...u.attributes }), "sensor.o": s(u.outdoor), "sensor.f": s(u.fault), "sensor.e": s(u.energy),
           "climate.r": s("auto", { current_temperature: 23, temperature: 23 }), "sensor.co2": s(q.get("co2") || u.co2 || 764),
@@ -104,7 +114,7 @@
       };
     };
     card.addEventListener("hass-more-info", (e) => log(`more-info ${e.detail.entityId}`));
-    card.setConfig(q.has("room") ? { entity: ID, heating: "climate.r", co2: "sensor.co2" } : { entity: ID });
+    card.setConfig({ entity: ID, ...(q.has("room") && { heating: "climate.r", co2: "sensor.co2" }), ...(theme && { background: "theme" }) });
     push();
     if (name === "menu") card.shadowRoot.querySelector(".k-menu").click();
     return card;

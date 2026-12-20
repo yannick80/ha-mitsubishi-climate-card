@@ -166,14 +166,14 @@ test("several taps go out as one command, yellow until confirmed", async () => {
   q("k-up").click();
   q("k-up").click();
   assert.equal(q("set").textContent, "22,5°C");
-  assert.equal(q("set").style.getPropertyValue("color"), "#ffb300");
+  assert.equal(q("set").style.getPropertyValue("color"), "var(--mc-wanted)");
   assert.equal(hass.sent.length, 0);
   assert.ok(ctx.fire(1000));
   await flush();
   assert.deepEqual(hass.sent, [["climate.set_temperature", { entity_id: ID, temperature: 22.5 }]]);
-  assert.equal(q("set").style.getPropertyValue("color"), "#ffb300");
+  assert.equal(q("set").style.getPropertyValue("color"), "var(--mc-wanted)");
   card.hass = makeHass({ temperature: 22.5 });
-  assert.equal(q("set").style.getPropertyValue("color"), "#f2f2f2");
+  assert.equal(q("set").style.getPropertyValue("color"), "var(--mc-text)");
   assert.equal(ctx.fire(20000), false, "nothing left to wait for");
 });
 
@@ -183,7 +183,7 @@ test("there and back again sends nothing", async () => {
   q("k-up").click();
   q("k-down").click();
   assert.equal(ctx.fire(1000), false);
-  assert.equal(q("set").style.getPropertyValue("color"), "#f2f2f2");
+  assert.equal(q("set").style.getPropertyValue("color"), "var(--mc-text)");
 });
 
 test("the setpoint stays within 18–30 °C (below is the unit's away mode)", () => {
@@ -362,4 +362,33 @@ test("corners: painted in place, taps open the right dialog, nothing is sent", (
   assert.throws(() => card.setConfig({ entity: ID, heating: "sensor.x" }));
   assert.throws(() => card.setConfig({ entity: ID, co2: "climate.x" }));
   assert.equal(ctx.errors.length, 0);
+});
+
+// ------------------------------------------------------------ background
+
+test("background: black by default, the theme's on request, following light and dark", () => {
+  const ctx = load();
+  const card = new (ctx.customElements.get("mitsubishi-climate-card"))();
+  const themed = (darkMode) => ({ ...makeHass(), themes: { darkMode } });
+  const shown = () => card.shadowRoot.children.find((c) => c.tagName === "HA-CARD").className;
+  card.setConfig({ entity: ID });
+  card.hass = themed(false);
+  assert.equal(shown(), "black");
+  card.setConfig({ entity: ID, background: "theme" });
+  assert.equal(shown(), "theme light");
+  const key = card.shadowRoot.find("k-up");
+  card.hass = themed(true);
+  assert.equal(shown(), "theme");
+  assert.equal(card.shadowRoot.find("k-up"), key, "only repainted");
+  card.shadowRoot.find("k-menu").click();
+  assert.match(card.shadowRoot.find("screen").className, /\bopen\b/);
+  card.setConfig({ background: "theme" });
+  assert.equal(shown(), "theme hint");
+  assert.throws(() => card.setConfig({ entity: ID, background: "blue" }));
+  assert.equal(ctx.errors.length, 0);
+});
+
+test("background: every colour the card uses is defined", () => {
+  const used = new Set(SOURCE.match(/var\(--mc-[a-z-]+/g).map((v) => v.slice(4)));
+  used.forEach((v) => assert.ok(SOURCE.includes(`${v}: `), v));
 });
