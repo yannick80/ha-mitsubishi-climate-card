@@ -23,14 +23,20 @@ const NOTICE_MS = 6000;
 // The integration also offers 10–17 °C and 31 °C, which are the unit's away mode.
 const RANGE_C = [18, 30];
 
-const COLOR = { text: "#f2f2f2", muted: "#8a8a8f", dim: "#4a4a4f", wanted: "#ffb300", bad: "#ef5350", warn: "#ffb300" };
+// The values are in STYLE: one set for the black display, one for the theme's
+// own card background (dark and light).
+const COLOR = {
+  text: "var(--mc-text)", muted: "var(--mc-muted)", dim: "var(--mc-dim)",
+  wanted: "var(--mc-wanted)", bad: "var(--mc-bad)", warn: "var(--mc-wanted)",
+};
+const BACKGROUNDS = ["black", "theme"]; // the first is the default
 
 const MODES = [
-  { id: "auto", icon: "mdi:thermostat-auto", color: "#66bb6a" },
-  { id: "cool", icon: "mdi:snowflake", color: "#42a5f5" },
-  { id: "heat", icon: "mdi:weather-sunny", color: "#ffc107" },
-  { id: "fan_only", icon: "mdi:fan", color: "#b0bec5" },
-  { id: "dry", icon: "mdi:water-percent", color: "#4dd0e1" },
+  { id: "auto", icon: "mdi:thermostat-auto", color: "var(--mc-auto)" },
+  { id: "cool", icon: "mdi:snowflake", color: "var(--mc-cool)" },
+  { id: "heat", icon: "mdi:weather-sunny", color: "var(--mc-heat)" },
+  { id: "fan_only", icon: "mdi:fan", color: "var(--mc-fan)" },
+  { id: "dry", icon: "mdi:water-percent", color: "var(--mc-dry)" },
 ];
 const FANS = ["auto", "quiet", "low", "medium", "high"]; // index = step, 0 = auto
 const AUTO_3D = "3d_auto";
@@ -59,7 +65,7 @@ const STRINGS = {
     not_applied: "Nicht übernommen", max: "Höchstens {v}", min: "Mindestens {v}",
     heating: "Heizung", target: "Soll {v}", air: "Lüften",
     no_entity: "Bitte eine Klimaanlage auswählen (climate).", missing: "Entität {e} nicht gefunden",
-    editor: { entity: "Klimaanlage", name: "Name über der Anzeige (leer = keiner)", heating: "Heizung des Raums (Ecke links oben)", co2: "CO₂-Sensor (Ecke rechts oben)" },
+    editor: { entity: "Klimaanlage", name: "Name über der Anzeige (leer = keiner)", heating: "Heizung des Raums (Ecke links oben)", co2: "CO₂-Sensor (Ecke rechts oben)", background: "Hintergrund", black: "Schwarz (wie das Display)", theme: "Wie die anderen Karten (Theme)" },
   },
   en: {
     auto: "Auto", cool: "Cool", heat: "Heat", fan_only: "Fan", dry: "Dry",
@@ -81,7 +87,7 @@ const STRINGS = {
     not_applied: "Not applied", max: "At most {v}", min: "At least {v}",
     heating: "Heating", target: "Set {v}", air: "Air room",
     no_entity: "Please pick an air conditioner (climate).", missing: "Entity {e} not found",
-    editor: { entity: "Air conditioner", name: "Name above the display (empty = none)", heating: "Room heating (top left corner)", co2: "CO₂ sensor (top right corner)" },
+    editor: { entity: "Air conditioner", name: "Name above the display (empty = none)", heating: "Room heating (top left corner)", co2: "CO₂ sensor (top right corner)", background: "Background", black: "Black (like the display)", theme: "Like the other cards (theme)" },
   },
 };
 
@@ -231,6 +237,12 @@ function co2Corner(hass, id) {
   return { value: String(ppm), sub: level === "bad" || level === "air" ? t.air : "ppm", level };
 }
 
+// Classes of the card: whose background, and whether that one is light
+function look(hass, config) {
+  if (config.background !== "theme") return BACKGROUNDS[0];
+  return hass.themes && hass.themes.darkMode === false ? "theme light" : "theme";
+}
+
 // Everything the card shows
 function model(hass, config, want) {
   const t = strings(hass);
@@ -345,20 +357,59 @@ const STYLE = `
     --u: 1px;
     position: relative;
     overflow: hidden;
-    background: #000;
-    color: #f2f2f2;
-    border-color: transparent;
+    --mc-text: #f2f2f2;
+    --mc-muted: #8a8a8f;
+    --mc-dim: #4a4a4f;
+    --mc-wanted: #ffb300;
+    --mc-bad: #ef5350;
+    --mc-auto: #66bb6a;
+    --mc-cool: #42a5f5;
+    --mc-heat: #ffc107;
+    --mc-fan: #b0bec5;
+    --mc-dry: #4dd0e1;
+    --mc-page: #0e0e10;
+    --mc-surface: #1c1c1f;
+    --mc-raised: #3a3a40;
+    --mc-press: #2a2a2e;
+    --mc-press-raised: #55555c;
+    --mc-want-bg: #5a4a1a;
+    color: var(--mc-text);
     font-family: "MCC Nunito", Nunito, Roboto, sans-serif;
     font-weight: 600;
     -webkit-user-select: none;
     user-select: none;
   }
+  ha-card.black { background: #000; border-color: transparent; }
+  /* background: theme – ha-card keeps its own background, border and blur */
+  ha-card.theme {
+    --mc-text: var(--primary-text-color, #e1e1e1);
+    --mc-muted: var(--secondary-text-color, #9b9b9b);
+    --mc-dim: var(--disabled-text-color, #6f6f6f);
+    --mc-page: transparent;
+    --mc-surface: rgba(127, 127, 127, 0.16);
+    --mc-raised: rgba(127, 127, 127, 0.3);
+    --mc-press: rgba(127, 127, 127, 0.25);
+    --mc-press-raised: rgba(127, 127, 127, 0.5);
+    --mc-want-bg: rgba(255, 179, 0, 0.3);
+  }
+  /* the bright colours are unreadable on a light card */
+  ha-card.theme.light {
+    --mc-wanted: #a65a00;
+    --mc-bad: #c62828;
+    --mc-auto: #2e7d32;
+    --mc-cool: #1565c0;
+    --mc-heat: #a65a00;
+    --mc-fan: #546e7a;
+    --mc-dry: #00737f;
+  }
+  /* the menu is see-through there, so what lies under it has to go */
+  ha-card.theme .open > :not(.page):not(.notice) { visibility: hidden; }
   @supports (width: 1cqw) { ha-card { --u: min(1.25px, calc(100cqw / 480)); } }
-  ha-card.hint { padding: 16px; font-size: 14px; color: #8a8a8f; }
-  ha-card.warning { padding: 16px; font-size: 14px; color: #ef5350; }
+  ha-card.hint { padding: 16px; font-size: 14px; color: var(--mc-muted); }
+  ha-card.warning { padding: 16px; font-size: 14px; color: var(--mc-bad); }
   [hidden] { display: none !important; }
   .screen { position: relative; width: calc(480 * var(--u)); height: calc(428 * var(--u)); margin: 0 auto; }
-  .name { padding: calc(14 * var(--u)) 0 0; text-align: center; font-size: calc(16 * var(--u)); font-weight: 700; color: #8a8a8f; }
+  .name { padding: calc(14 * var(--u)) 0 0; text-align: center; font-size: calc(16 * var(--u)); font-weight: 700; color: var(--mc-muted); }
   button {
     font: inherit;
     color: inherit;
@@ -384,16 +435,16 @@ const STYLE = `
   .dec { left: calc(292 * var(--u)); top: calc(70 * var(--u)); font-size: calc(64 * var(--u)); }
   .unit { left: calc(300 * var(--u)); top: calc(20 * var(--u)); font-size: calc(36 * var(--u)); }
   .set { top: calc(236 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1.2; font-family: "MCC Inter", Inter, Roboto, sans-serif; }
-  .corner { position: absolute; top: calc(8 * var(--u)); width: calc(118 * var(--u)); height: calc(90 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(12 * var(--u)); color: #8a8a8f; font-size: calc(16 * var(--u)); line-height: 1.3; white-space: nowrap; }
-  .corner:active { background: #2a2a2e; }
+  .corner { position: absolute; top: calc(8 * var(--u)); width: calc(118 * var(--u)); height: calc(90 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(12 * var(--u)); color: var(--mc-muted); font-size: calc(16 * var(--u)); line-height: 1.3; white-space: nowrap; }
+  .corner:active { background: var(--mc-press); }
   .corner div { pointer-events: none; }
   .corner sub { font-size: 0.7em; line-height: 0; }
-  .corner .cv { font-family: "MCC Inter", Inter, Roboto, sans-serif; font-size: calc(30 * var(--u)); line-height: 1.2; color: #f2f2f2; }
+  .corner .cv { font-family: "MCC Inter", Inter, Roboto, sans-serif; font-size: calc(30 * var(--u)); line-height: 1.2; color: var(--mc-text); }
   .c-heat { left: calc(8 * var(--u)); text-align: left; }
   .c-co2 { right: calc(8 * var(--u)); text-align: right; }
-  .c-co2.good .cv { color: #66bb6a; }
-  .c-co2.raised .cv { color: #ffb300; }
-  .c-co2.gone .cv { color: #8a8a8f; }
+  .c-co2.good .cv { color: var(--mc-auto); }
+  .c-co2.raised .cv { color: var(--mc-wanted); }
+  .c-co2.gone .cv { color: var(--mc-muted); }
   .c-co2.air, .c-co2.air .cv { background: #ffb300; color: #2b1d00; }
   .c-co2.bad, .c-co2.bad .cv { background: #c62828; color: #fff; }
   .fan { position: absolute; top: calc(284 * var(--u)); left: calc(152 * var(--u)); height: calc(40 * var(--u)); display: flex; align-items: flex-end; color: var(--c); }
@@ -401,50 +452,50 @@ const STYLE = `
   .bar { box-sizing: border-box; width: calc(22 * var(--u)); margin-right: calc(6 * var(--u)); border: calc(2 * var(--u)) solid var(--c); border-radius: calc(4 * var(--u)); }
   .bar.full { background: var(--c); }
   .fanauto { margin-left: calc(4 * var(--u)); font-size: calc(16 * var(--u)); font-weight: 700; }
-  .note { top: calc(332 * var(--u)); font-size: calc(14 * var(--u)); color: #ef5350; }
+  .note { top: calc(332 * var(--u)); font-size: calc(14 * var(--u)); color: var(--mc-bad); }
   .key {
     position: absolute;
     bottom: calc(6 * var(--u));
     width: calc(88 * var(--u));
     height: calc(74 * var(--u));
     border-radius: calc(16 * var(--u));
-    color: #8a8a8f;
+    color: var(--mc-muted);
     display: flex;
     flex-direction: column;
     align-items: center;
     --mdc-icon-size: calc(44 * var(--u));
     padding-top: calc(4 * var(--u));
   }
-  .key:active { background: #2a2a2e; }
+  .key:active { background: var(--mc-press); }
   .key span { font-size: calc(14 * var(--u)); line-height: 1.3; }
   .off .key:not(.k-menu) { opacity: 0.4; pointer-events: none; }
 
   /* ---- menu */
-  .page { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #0e0e10; display: flex; flex-direction: column; }
+  .page { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--mc-page); display: flex; flex-direction: column; }
   .head { flex: none; display: flex; align-items: center; height: calc(52 * var(--u)); padding: 0 calc(8 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 700; }
-  .head button, .step { background: #3a3a40; border-radius: calc(10 * var(--u)); display: flex; align-items: center; justify-content: center; --mdc-icon-size: calc(28 * var(--u)); }
-  .head button { width: calc(56 * var(--u)); height: calc(44 * var(--u)); margin-right: calc(14 * var(--u)); background: #1c1c1f; }
-  .head button:active, .step:active, .toggle:active, .m:active { background: #55555c; }
+  .head button, .step { background: var(--mc-raised); border-radius: calc(10 * var(--u)); display: flex; align-items: center; justify-content: center; --mdc-icon-size: calc(28 * var(--u)); }
+  .head button { width: calc(56 * var(--u)); height: calc(44 * var(--u)); margin-right: calc(14 * var(--u)); background: var(--mc-surface); }
+  .head button:active, .step:active, .toggle:active, .m:active { background: var(--mc-press-raised); }
   .scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(4 * var(--u)) calc(12 * var(--u)) calc(12 * var(--u)); scrollbar-width: none; }
   .scroll::-webkit-scrollbar { display: none; }
-  .row { box-sizing: border-box; display: flex; align-items: center; height: calc(58 * var(--u)); margin-bottom: calc(8 * var(--u)); padding: 0 calc(8 * var(--u)) 0 calc(16 * var(--u)); border-radius: calc(12 * var(--u)); background: #1c1c1f; font-size: calc(18 * var(--u)); }
+  .row { box-sizing: border-box; display: flex; align-items: center; height: calc(58 * var(--u)); margin-bottom: calc(8 * var(--u)); padding: 0 calc(8 * var(--u)) 0 calc(16 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--mc-surface); font-size: calc(18 * var(--u)); }
   .row .what { flex: 1 1 auto; }
   .row .power { font-size: calc(24 * var(--u)); font-weight: 700; margin-right: calc(16 * var(--u)); }
-  .toggle { width: calc(104 * var(--u)); height: calc(44 * var(--u)); border-radius: calc(10 * var(--u)); background: #3a3a40; font-size: calc(14 * var(--u)); }
-  .sub { margin: 0 0 calc(6 * var(--u)) calc(4 * var(--u)); font-size: calc(16 * var(--u)); font-weight: 700; color: #8a8a8f; }
+  .toggle { width: calc(104 * var(--u)); height: calc(44 * var(--u)); border-radius: calc(10 * var(--u)); background: var(--mc-raised); font-size: calc(14 * var(--u)); }
+  .sub { margin: 0 0 calc(6 * var(--u)) calc(4 * var(--u)); font-size: calc(16 * var(--u)); font-weight: 700; color: var(--mc-muted); }
   .modes { display: flex; justify-content: space-between; margin-bottom: calc(12 * var(--u)); }
-  .m { width: 19%; height: calc(84 * var(--u)); border-radius: calc(12 * var(--u)); background: #1c1c1f; color: #8a8a8f; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(8 * var(--u)) 0; font-size: calc(14 * var(--u)); --mdc-icon-size: calc(32 * var(--u)); }
-  .m.sel { background: #3a3a40; color: #f2f2f2; }
-  .m.want { background: #5a4a1a; }
+  .m { width: 19%; height: calc(84 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--mc-surface); color: var(--mc-muted); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(8 * var(--u)) 0; font-size: calc(14 * var(--u)); --mdc-icon-size: calc(32 * var(--u)); }
+  .m.sel { background: var(--mc-raised); color: var(--mc-text); }
+  .m.want { background: var(--mc-want-bg); }
   .step { flex: none; width: calc(52 * var(--u)); height: calc(46 * var(--u)); }
   .val { flex: none; width: calc(148 * var(--u)); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sw { flex: none; position: relative; width: calc(72 * var(--u)); height: calc(36 * var(--u)); margin-right: calc(8 * var(--u)); border-radius: calc(18 * var(--u)); background: #3a3a40; transition: background-color 150ms; }
+  .sw { flex: none; position: relative; width: calc(72 * var(--u)); height: calc(36 * var(--u)); margin-right: calc(8 * var(--u)); border-radius: calc(18 * var(--u)); background: var(--mc-raised); transition: background-color 150ms; }
   .sw i { position: absolute; top: calc(3 * var(--u)); left: calc(3 * var(--u)); width: calc(30 * var(--u)); height: calc(30 * var(--u)); border-radius: 50%; background: #fff; transition: transform 150ms; }
   .sw.on { background: #42a5f5; }
   .sw.on i { transform: translateX(calc(36 * var(--u))); }
   .sw.want { box-shadow: 0 0 0 calc(2 * var(--u)) #ffb300; }
-  .info { padding: calc(10 * var(--u)) calc(16 * var(--u)); border-radius: calc(12 * var(--u)); background: #1c1c1f; font-size: calc(18 * var(--u)); line-height: 1.4; }
-  .info small { display: block; font-size: calc(16 * var(--u)); font-weight: 700; color: #8a8a8f; }
+  .info { padding: calc(10 * var(--u)) calc(16 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--mc-surface); font-size: calc(18 * var(--u)); line-height: 1.4; }
+  .info small { display: block; font-size: calc(16 * var(--u)); font-weight: 700; color: var(--mc-muted); }
   .page.off .row, .page.off .modes { opacity: 0.4; pointer-events: none; }
 
   .notice { position: absolute; z-index: 1; top: calc(6 * var(--u)); left: 50%; transform: translateX(-50%); max-width: 92%; box-sizing: border-box; padding: calc(8 * var(--u)) calc(18 * var(--u)); border-radius: calc(20 * var(--u)); background: #ffb300; color: #1b1b1d; font-size: calc(16 * var(--u)); font-weight: 700; text-align: center; }
@@ -512,6 +563,7 @@ class MitsubishiClimateCard extends HTMLElement {
     if (this._config && this._config.entity !== config.entity) this._forget();
     if (config.heating && String(config.heating).indexOf("climate.") !== 0) throw new Error("'heating' must be a climate entity");
     if (config.co2 && String(config.co2).indexOf("sensor.") !== 0) throw new Error("'co2' must be a sensor");
+    if (config.background && BACKGROUNDS.indexOf(config.background) < 0) throw new Error("'background' must be 'black' or 'theme'");
     this._config = { ...config };
     this._signature = "";
     if (this._hass) this._safeUpdate();
@@ -677,6 +729,7 @@ class MitsubishiClimateCard extends HTMLElement {
     const data = model(this._hass, this._config, this._want);
     data.notice = this._notice;
     data.open = this._menuOpen;
+    data.look = look(this._hass, this._config);
     const sig = JSON.stringify(data);
     if (sig === this._signature) return;
     this._signature = sig;
@@ -698,7 +751,7 @@ class MitsubishiClimateCard extends HTMLElement {
     const style = el("style");
     style.textContent = STYLE;
     root.appendChild(style);
-    return root.appendChild(el("ha-card", cls));
+    return root.appendChild(el("ha-card", `${look(this._hass, this._config)} ${cls}`.trim()));
   }
 
   _build(data) {
@@ -811,7 +864,8 @@ class MitsubishiClimateCard extends HTMLElement {
     const m = data.menu;
     const color = (e, c) => e.style.setProperty("color", c);
     const hide = (e, h) => (e.hidden = !!h);
-    d.screen.className = data.ok ? "screen" : "screen off";
+    d.card.className = data.look;
+    d.screen.className = `screen${data.ok ? "" : " off"}${data.open ? " open" : ""}`;
     hide(d.name, !data.name);
     setText(d.name, data.name);
     hide(d.notice, !data.notice);
@@ -925,14 +979,16 @@ class MitsubishiClimateCardEditor extends HTMLElement {
       this._form.addEventListener("value-changed", (ev) => this._onFormValue(ev.detail.value));
       this.appendChild(this._form);
     }
+    const t = strings(this._hass).editor;
     this._form.hass = this._hass;
     this._form.schema = [
       { name: "entity", selector: { entity: { filter: [{ domain: "climate", integration: PLATFORM }] } } },
       { name: "name", selector: { text: {} } },
       { name: "heating", selector: { entity: { filter: [{ domain: "climate" }] } } },
       { name: "co2", selector: { entity: { filter: [{ domain: "sensor", device_class: "carbon_dioxide" }] } } },
+      { name: "background", selector: { select: { mode: "dropdown", options: BACKGROUNDS.map((b) => ({ value: b, label: t[b] })) } } },
     ];
-    this._form.data = this._config;
+    this._form.data = { background: BACKGROUNDS[0], ...this._config };
   }
 
   _onFormValue(value) {
@@ -940,6 +996,7 @@ class MitsubishiClimateCardEditor extends HTMLElement {
     Object.keys(config).forEach((k) => {
       if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
     });
+    if (config.background === BACKGROUNDS[0]) delete config.background;
     this._config = config;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
   }

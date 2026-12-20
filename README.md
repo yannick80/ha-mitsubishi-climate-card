@@ -42,6 +42,7 @@ entity: climate.living_room
 name: Living room      # optional, small text above the display
 heating: climate.living_room_radiator  # optional, top left corner
 co2: sensor.living_room_co2            # optional, top right corner
+background: theme                      # optional, black (default) or theme
 ```
 
 The card finds the unit's other entities (outdoor temperature, fault, energy, compressor, 3D auto) by itself, also when you have renamed them. What is missing or disabled is left out.
@@ -58,6 +59,10 @@ The card finds the unit's other entities (outdoor temperature, fault, energy, co
 | from 2000 ppm | filled red, *Air room* |
 
 The big temperature stays the air conditioner's own reading, so it can differ from the thermostat's.
+
+### Background
+
+The card is black like the display. With `background: theme` it takes the card background of your Home Assistant theme, also a transparent one, and the text colours follow the theme in light and dark mode.
 
 The card scales with its width and keeps the proportions of the display.
 
